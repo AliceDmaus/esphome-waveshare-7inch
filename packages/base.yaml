@@ -57,13 +57,16 @@ ch422g:
 time:
   - platform: homeassistant
     id: esptime
+    # fest, sonst gilt die Zeitzone des Rechners, der kompiliert (podman-Container = UTC -> 1 h falsch)
+    timezone: Europe/Berlin
     on_time_sync:
       - script.execute: update_clock
     on_time:
       - seconds: 0
         then:
           - script.execute: update_clock
-
+          # Endzeiten (Waschtrockner, Drucker) jede Minute nachziehen
+          - script.execute: update_bottom
 
 globals:
   # UTC-Epoch, zu dem der HA-Timer abläuft (0 = unbekannt)
@@ -88,56 +91,180 @@ script:
             static char time_str[8];
             snprintf(time_str, sizeof(time_str), "%02d:%02d", now.hour, now.minute);
             return time_str;
-      - lvgl.label.update:
-          id: date_label
-          text: !lambda |-
-            auto now = id(esptime).now();
-            if (!now.is_valid()) return "";
-            static char date_str[16];
-            snprintf(date_str, sizeof(date_str), "%02d.%02d.%04d", now.day_of_month, now.month, now.year);
-            return date_str;
 
-  - id: update_timer_visibility
+  # Untere Reihe (zwei Kacheln): links Kalender, rechts Strom; Timer > Waschtrockner > Spuelmaschine > 3D-Drucker
+  # verdraengen erst den Kalender, beim zweiten Geraet auch den Strom.
+  # Ausserdem die feste Haus-Kachel (Fenster offen / Heizungen heizen) aktualisieren.
+  - id: update_bottom
     then:
       - lambda: |-
-          if (id(timer_timer_active)) {
-            lv_obj_add_flag(id(alt_clock_icon), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(alt_clock_label), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_clear_flag(id(timer_icon), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_clear_flag(id(timer_timer_label), LV_OBJ_FLAG_HIDDEN);
-          } else {
-            lv_obj_add_flag(id(timer_icon), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(timer_timer_label), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_clear_flag(id(alt_clock_icon), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_clear_flag(id(alt_clock_label), LV_OBJ_FLAG_HIDDEN);
-          }
+          enum { K_TIMER, K_WASHER, K_DISH, K_PRINTER, K_DATUM, K_POWER };
+          // Home Connect (seit der HomeConnect-Bridge, 2026-12) meldet deutsche Zustaende ("Im Betrieb" ...);
+          // auf die alten Schluessel abbilden, damit der Rest unveraendert bleibt (alte Schluessel gehen weiter)
+          auto hc_key = [](const std::string &st) -> std::string {
+            if (st == "Im Betrieb") return "run";
+            if (st == "Verzögerter Start") return "delayedstart";
+            if (st == "Pause") return "pause";
+            if (st == "Beendet") return "finished";
+            if (st == "Fehler") return "error";
+            if (st == "Wird abgebrochen") return "aborting";
+            return st;
+          };
+          const std::string ws = hc_key(id(washer_status_sensor).state);
+          const std::string ds = hc_key(id(dish_status_sensor).state);
+          const std::string ps = id(printer_status).state;
+          // Home-Connect-Geraete (Waschtrockner, Spuelmaschine): sichtbar, solange sie laufen; "fertig" verschwindet sofort
+          auto hc_on = [](const std::string &st) {
+            return st == "run" || st == "delayedstart" || st == "pause" ||
+                   st == "error" || st == "aborting";
+          };
+          const bool washer_on = hc_on(ws);
+          const bool dish_on = hc_on(ds);
+          // 3D-Drucker: fertig ("finish") verschwindet sofort, die Meldung kommt per Telegram
+          const bool printer_on = ps == "prepare" || ps == "running" || ps == "pause" || ps == "failed";
+          int items[2];
+          int n = 0;
+          if (id(timer_timer_active)) items[n++] = K_TIMER;
+          if (washer_on && n < 2) items[n++] = K_WASHER;
+          if (dish_on && n < 2) items[n++] = K_DISH;
+          if (printer_on && n < 2) items[n++] = K_PRINTER;
+          // feste Plaetze: links Kalender, rechts Strom; laufende Geraete verdraengen erst den Kalender
+          if (n == 0) { items[0] = K_DATUM; items[1] = K_POWER; }
+          else if (n == 1) { items[1] = K_POWER; }
+
+          auto now = id(esptime).now();
+          // Uhrzeit "H:MM", zu der etwas fertig ist (jetzt + secs)
+          auto end_time = [&](long secs) -> std::string {
+            if (!now.is_valid()) return "--:--";
+            long now_s = now.hour * 3600L + now.minute * 60L + now.second;
+            long end_s = (now_s + secs) % 86400L;
+            char b[8];
+            snprintf(b, sizeof(b), "%d:%02d", (int) (end_s / 3600), (int) ((end_s % 3600) / 60));
+            return std::string(b);
+          };
+
+          auto text_for = [&](int k) -> std::string {
+            char b[24];
+            if (k == K_TIMER) {
+              if (!now.is_valid() || id(timer_finishes_at) == 0) return "--:--";
+              int64_t r = id(timer_finishes_at) - (int64_t) id(esptime).timestamp_now();
+              if (r <= 0) return "Fertig";
+              int h = r / 3600, m = (r % 3600) / 60, s = r % 60;
+              if (h > 0) snprintf(b, sizeof(b), "%d:%02d:%02d", h, m, s);
+              else snprintf(b, sizeof(b), "%02d:%02d", m, s);
+              return std::string(b);
+            }
+            if (k == K_WASHER || k == K_DISH) {
+              const std::string st = k == K_WASHER ? ws : ds;
+              if (st == "pause") return "Pause";
+              if (st == "error" || st == "aborting") return "Prüfen!";
+              const std::string t = k == K_WASHER ? id(washer_time_sensor).state : id(dish_time_sensor).state;
+              if (t.empty()) return "Läuft";
+              // Restlaufzeit in Sekunden (HomeConnect-Bridge; frueher Stunden)
+              float sec = atof(t.c_str());
+              if (sec <= 0 || sec >= 7 * 86400) return "Gleich...";
+              std::string e = end_time((long) (sec + 0.5f));
+              return st == "delayedstart" ? std::string("-> ") + e : e;
+            }
+            if (k == K_PRINTER) {
+              if (ps == "failed") return "Fehler!";
+              if (ps == "pause") return "Pause";
+              if (ps == "prepare") return "Start";
+              float rem = id(printer_remaining).state;
+              if (std::isnan(rem) || rem <= 0) return "Läuft";
+              return end_time((long) (rem * 60.0f));
+            }
+            if (k == K_DATUM) {
+              if (!now.is_valid()) return "";
+              // ohne Wochentag: "Mo 30.11" waere bei 70 px breiter als die Kachel
+              snprintf(b, sizeof(b), "%02d.%02d.", now.day_of_month, now.month);
+              return std::string(b);
+            }
+            float w = id(power_consumption_sensor).state;  // K_POWER
+            if (std::isnan(w)) return "-- W";
+            snprintf(b, sizeof(b), "%.0f W", w);
+            return std::string(b);
+          };
+
+          // Eine Kachel fuellen; Symbol nur bei Wechsel neu setzen (spart Neuzeichnen)
+          auto fill = [&](lv_obj_t *img, lv_obj_t *label, lv_obj_t *bar, int k, int &last) {
+            if (k != last) {
+              {
+                const char *ic = "\U000F1904";  // home-lightning-bolt-outline (K_POWER)
+                if (k == K_DATUM) ic = "\U000F1A30";  // calendar-today-outline
+                else if (k == K_TIMER) ic = "\U000F051B";
+                else if (k == K_WASHER) ic = "\U000F072A";
+                else if (k == K_DISH) ic = "\U000F0AAC";
+                else if (k == K_PRINTER) ic = "\U000F042B";
+                lv_label_set_text(img, ic);
+                sichtbar(img, true);
+                lv_obj_align(label, LV_ALIGN_LEFT_MID, 110, 0);
+              }
+              last = k;
+            }
+            const std::string t = text_for(k);
+            if (strcmp(lv_label_get_text(label), t.c_str()) != 0) lv_label_set_text(label, t.c_str());
+            // Fortschrittsbalken, solange etwas laeuft (nicht bei fertig/Fehler/Startverzoegerung)
+            float p = NAN;
+            if (k == K_PRINTER && (ps == "running" || ps == "pause" || ps == "prepare")) p = id(printer_progress).state;
+            if (k == K_WASHER && (ws == "run" || ws == "pause")) p = id(washer_progress).state;
+            if (k == K_DISH && (ds == "run" || ds == "pause")) p = id(dish_progress).state;
+            if (!std::isnan(p)) {
+              lv_bar_set_value(bar, (int32_t) p, LV_ANIM_OFF);
+              sichtbar(bar, true);
+            } else {
+              sichtbar(bar, false);
+            }
+          };
+
+          static int last_a = -1, last_b = -1;
+          fill(id(a_img), id(a_label), id(a_bar), items[0], last_a);
+          fill(id(b_img), id(b_label), id(b_bar), items[1], last_b);
+
+          // Statusleiste: Lichter an / offene Fenster / heizende Heizungen
+          int licht = 0;
+          for (auto *l : {id(licht_bad), id(licht_buero), id(licht_flur), id(licht_kueche), id(licht_kueche_led),
+                          id(licht_schlafzimmer), id(licht_wohnzimmer), id(licht_nachttisch), id(licht_stehlampe),
+                          id(licht_wled)})
+            if (l->has_state() && l->state) licht++;
+          int fenster = 0;
+          for (auto *f : {id(fenster_buero), id(fenster_kueche), id(fenster_schlafzimmer),
+                          id(fenster_wohnzimmer), id(fenster_balkon)})
+            if (f->has_state() && f->state) fenster++;
+          int heizt = 0;
+          for (auto *h : {id(heizung_buero_aktion), id(heizung_wohnzimmer_aktion), id(heizung_schlafzimmer_aktion)})
+            if (h->state == "heating") heizt++;
+          // nur Zahl; Gruppe verschwindet bei 0, Leiste verschwindet wenn alles 0
+          auto zeige = [](lv_obj_t *gruppe, lv_obj_t *label, int anzahl) {
+            char b[12];  // Platz fuer jede int-Zahl (sonst -Wformat-truncation)
+            snprintf(b, sizeof(b), "%d", anzahl);
+            if (strcmp(lv_label_get_text(label), b) != 0) lv_label_set_text(label, b);
+            sichtbar(gruppe, anzahl > 0);
+          };
+          zeige(id(gruppe_licht), id(haus_licht_label), licht);
+          zeige(id(gruppe_fenster), id(haus_fenster_label), fenster);
+          zeige(id(gruppe_heizung), id(haus_heizung_label), heizt);
+
+          // WAN-Durchsatz (Mbit/s): unter 10 mit einer Nachkommastelle, sonst ganzzahlig
+          auto netz = [](lv_obj_t *label, float v) {
+            char b[12];
+            if (std::isnan(v)) snprintf(b, sizeof(b), "-");
+            else if (v < 10) snprintf(b, sizeof(b), "%.1f", v);
+            else snprintf(b, sizeof(b), "%.0f", v);
+            if (strcmp(lv_label_get_text(label), b) != 0) lv_label_set_text(label, b);
+          };
+          netz(id(net_down_label), id(wan_down).state);
+          netz(id(net_up_label), id(wan_up).state);
 
 interval:
+  # Timer-Countdown sekundengenau
   - interval: 1s
     then:
       - if:
           condition:
             lambda: 'return id(timer_timer_active);'
           then:
-            - lvgl.label.update:
-                id: timer_timer_label
-                text: !lambda |-
-                  if (!id(esptime).now().is_valid() || id(timer_finishes_at) == 0) return "--:--";
-
-                  int64_t remaining = id(timer_finishes_at) - (int64_t) id(esptime).timestamp_now();
-                  if (remaining <= 0) return "Bereit";
-
-                  int hours = remaining / 3600;
-                  int mins = (remaining % 3600) / 60;
-                  int secs = remaining % 60;
-
-                  static char buf[20];
-                  if (hours > 0) {
-                    snprintf(buf, sizeof(buf), "%d:%02d:%02d", hours, mins, secs);
-                  } else {
-                    snprintf(buf, sizeof(buf), "%02d:%02d", mins, secs);
-                  }
-                  return buf;
+            - script.execute: update_bottom
 button:
   - platform: restart
     name: "Display Neustart"

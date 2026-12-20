@@ -1,0 +1,61 @@
+# Status-Rahmen ums ganze Bild (2026-11-16)
+# Kein Rahmen = alles in Ordnung. Aus der Ferne zaehlt die Farbe:
+#   rot    = Alarmo ausgeloest oder Eingangsverzoegerung (triggered / pending)
+#   orange = Ueberwachung meldet Probleme (sensor.uberwachung > 0)
+#   gelb   = Wohnungstuer offen oder Nuki nicht verriegelt
+
+script:
+  - id: update_status
+    then:
+      - lambda: |-
+          const std::string alarm = id(status_alarmo).state;
+          const std::string lock = id(status_lock).state;
+          const bool door_open = id(status_door).has_state() && id(status_door).state;
+          const float probleme = id(status_probleme).state;
+          const bool lock_known = !lock.empty() && lock != "unknown" && lock != "unavailable";
+
+          uint32_t color = 0;  // 0 = kein Rahmen
+          if (alarm == "triggered" || alarm == "pending") color = 0xE53935;
+          else if (!std::isnan(probleme) && probleme > 0) color = 0xFB8C00;
+          else if (door_open || (lock_known && lock != "locked")) color = 0xFFD600;
+
+          static uint32_t last = 1;  // erzwingt ersten Durchlauf
+          if (color == last) return;
+          last = color;
+          if (color == 0) {
+            sichtbar(id(status_frame), false);
+          } else {
+            lv_obj_set_style_border_color(id(status_frame), lv_color_hex(color), 0);
+            sichtbar(id(status_frame), true);
+          }
+
+text_sensor:
+  - platform: homeassistant
+    id: status_alarmo
+    entity_id: alarm_control_panel.alarmo
+    internal: true
+    on_value:
+      - script.execute: update_status
+
+  - platform: homeassistant
+    id: status_lock
+    entity_id: lock.flur_turschloss
+    internal: true
+    on_value:
+      - script.execute: update_status
+
+sensor:
+  - platform: homeassistant
+    id: status_probleme
+    entity_id: sensor.uberwachung
+    internal: true
+    on_value:
+      - script.execute: update_status
+
+binary_sensor:
+  - platform: homeassistant
+    id: status_door
+    entity_id: binary_sensor.flur_wohnungstur_contact
+    internal: true
+    on_state:
+      - script.execute: update_status

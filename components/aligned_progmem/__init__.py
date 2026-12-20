@@ -23,8 +23,14 @@ _ALIGNMENT = 64
 
 if not getattr(ProgmemAssignmentExpression, "_aligned_progmem_patch", False):
 
+    # Wrap the original __str__ instead of replacing it: keeps ESPHome's own
+    # variants (constexpr=False -> ESPHOME_FLASH_CONSTINIT) and, since 2026.12,
+    # an alignas() that a component requested via progmem_array(align=...).
+    _original_str = ProgmemAssignmentExpression.__str__
+
     def _aligned_str(self):
-        return f"alignas({_ALIGNMENT}) static constexpr {self.type} {self.name}[] PROGMEM = {self.rhs}"
+        text = _original_str(self)
+        return text if text.startswith("alignas(") else f"alignas({_ALIGNMENT}) {text}"
 
     ProgmemAssignmentExpression.__str__ = _aligned_str
     ProgmemAssignmentExpression._aligned_progmem_patch = True

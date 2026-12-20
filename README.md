@@ -1,27 +1,32 @@
-Waveshare 7-inch ESP32-S3 Dashboard
-A modern, tile-based smart home dashboard configuration for the Waveshare 7-inch ESP32-S3 Touchscreen, built with ESPHome and LVGL.
+# Waveshare 7-inch ESP32-S3 Dashboard
 
-⚡ Core Features
-2x2 Tile Layout: Clean interface divided into four functional areas.
-Weather: Real-time weather conditions with dynamic MDI icons and outdoor temperature.
-Climate: Indoor temperature monitoring (with sofa icon).
-Smart Appliance: Advanced washing machine monitor that translates states (e.g., run -> 15:30) and calculating finishing times from ISO timestamps.
-Visual Timer: Fluid countdown animation (e.g., Pizza Timer) synchronized with Home Assistant helpers.
-Performance: optimized for ESP32S3 using PSRAM with custom partition handling.
-Optional Debug/Antiburn packages: toggle via the enable_debug / enable_antiburn substitutions in waveshare-7inch.yaml.
+A tile-based smart home dashboard for the Waveshare 7-inch ESP32-S3 display, built with ESPHome and LVGL. It is a pure wall display: touch is intentionally not used.
 
+![Layout preview (rendered mock-up)](docs/preview.jpg)
 
-🛠️ Requirements
-Hardware: Waveshare 7-inch ESP32-S3 Touchscreen.
-Software:
-Home Assistant (for sensors/entities).
-ESPHome 2026.7.2 (Tested & Verified).
+## Features
 
+- **3x2 tiles:** clock, weather with outdoor temperature, living room, bedroom, date and power consumption.
+- **Running appliances:** timer, washer-dryer, dishwasher and 3D printer replace the date tile (and, with a second one, the power tile) while they run, with finish time or countdown. Appliances and printer also show a progress bar.
+- **Status pill:** number of lights on, open windows and active radiators (only shown when above 0), plus WAN download/upload in Mbit/s.
+- **Status frame:** red = alarm, orange = monitoring reports problems, yellow = front door open or unlocked.
+- **Full-screen messages** from Home Assistant via the `show_message` and `hide_message` actions, see `packages/messages.yaml`.
+- **Optional packages:** toggle debug logging and anti-burn with `enable_debug` / `enable_antiburn` in `waveshare-7inch.yaml`.
 
-🚀 Installation
-Copy the images/ and fonts/ folders to your ESPHome configuration directory.
-Copy secrets-example.yml to secrets.yaml and fill in your WiFi and API credentials.
-Update the entity_id references in packages/ui_sensors.yaml to match your Home Assistant entities.
-Compile and upload.
+## Requirements
+
+- Waveshare ESP32-S3-Touch-LCD-7 (800x480)
+- Home Assistant
+- ESPHome 2026.12.1 (tested, ESP-IDF 6.1.1)
+
+## Installation
+
+1. Clone this repository.
+2. Copy `secrets-example.yml` to `secrets.yaml` and fill in your WiFi and API credentials. The API key must be a base64 encoded 32 byte key.
+3. Change the `entity_id` references in `packages/ui_sensors.yaml` and `packages/status.yaml` to your own entities (`weather.home` is a placeholder).
+4. Adjust the timezone in `packages/base.yaml` if needed.
+5. Run `esphome run waveshare-7inch.yaml`.
+
+The on-screen texts and code comments are in German. Appliance states are expected as reported by the [HomeConnect Docker Bridge](https://github.com/AliceDmaus/homeconnect-docker-bridge) (German); the older keys such as `run` work too.
 
 Created with ESPHome & LVGL

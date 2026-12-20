@@ -1,0 +1,53 @@
+# Vollbild-Meldungen aus Home Assistant (2026-11-16)
+# Aufruf in HA (Geraetename main-display):
+#   action: esphome.main_display_show_message
+#   data:
+#     meldung: "Wäsche fertig"
+#     farbe: gruen        # rot, orange, gelb, gruen, blau (sonst grau)
+#     sekunden: 300       # 0 = bleibt stehen, bis hide_message kommt
+#   action: esphome.main_display_hide_message
+
+api:
+  actions:
+    - action: show_message
+      variables:
+        meldung: string
+        farbe: string
+        sekunden: int
+      then:
+        # Antiburn-Schnee beenden, sonst sieht man die Meldung nicht
+        - if:
+            condition: lvgl.is_paused
+            then: [lvgl.resume, lvgl.widget.redraw]
+        - lambda: |-
+            uint32_t bg = 0x333333, fg = 0xFFFFFF;
+            if (farbe == "rot") bg = 0xC62828;
+            else if (farbe == "orange") bg = 0xEF6C00;
+            else if (farbe == "gelb") { bg = 0xFBC02D; fg = 0x000000; }
+            else if (farbe == "gruen" || farbe == "grün") bg = 0x2E7D32;
+            else if (farbe == "blau") bg = 0x1565C0;
+            lv_obj_set_style_bg_color(id(msg_box), lv_color_hex(bg), 0);
+            lv_obj_set_style_text_color(id(msg_label), lv_color_hex(fg), 0);
+            lv_label_set_text(id(msg_label), meldung.c_str());
+            sichtbar(id(msg_box), true);
+        - script.execute:
+            id: message_timeout
+            sekunden: !lambda 'return sekunden;'
+
+    - action: hide_message
+      then:
+        - script.stop: message_timeout
+        - lambda: 'sichtbar(id(msg_box), false);'
+
+script:
+  - id: message_timeout
+    mode: restart
+    parameters:
+      sekunden: int
+    then:
+      - if:
+          condition:
+            lambda: 'return sekunden > 0;'
+          then:
+            - delay: !lambda 'return sekunden * 1000;'
+            - lambda: 'sichtbar(id(msg_box), false);'

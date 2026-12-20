@@ -9,144 +9,384 @@ lvgl:
   displays:
     - waveshare_display
 
-  touchscreens:
-    - my_touchscreen
+  # kein touchscreens: mehr (Touch entfernt, siehe display.yaml)
+
+  style_definitions:
+    - id: tile_style
+      # fast schwarzes Dunkelrot statt Schwarz: ueber dem roten Hintergrund bleibt es rot statt braun
+      bg_color: 0x1A0404
+      bg_opa: 75%
+      radius: 15
+      border_width: 1
+      border_color: 0x444444
+      border_opa: 100%
+      pad_all: 0
+    - id: bar_style
+      bg_color: 0x333333
+      bg_opa: 100%
+      radius: 5
+
+  # Oberste Ebene: Status-Rahmen und Vollbild-Meldung (liegen ueber allem)
+  top_layer:
+    widgets:
+      # Farbiger Rahmen ums ganze Bild, nur wenn etwas nicht stimmt (Script update_status)
+      - obj:
+          id: status_frame
+          x: 0
+          y: 0
+          width: 800
+          height: 480
+          bg_opa: TRANSP
+          border_width: 14
+          border_color: 0xFFB300
+          border_opa: 100%
+          radius: 0
+          pad_all: 0
+          hidden: true
+          clickable: false
+          scrollable: false
+      # Vollbild-Meldung (API-Aktion show_message, siehe messages.yaml)
+      - obj:
+          id: msg_box
+          x: 0
+          y: 0
+          width: 800
+          height: 480
+          bg_color: 0x333333
+          bg_opa: COVER
+          border_width: 0
+          radius: 0
+          pad_all: 0
+          hidden: true
+          scrollable: false
+          widgets:
+            - label:
+                id: msg_label
+                align: CENTER
+                width: 740
+                text: ""
+                long_mode: WRAP
+                text_align: CENTER
+                text_font: roboto_msg
+                text_color: 0xFFFFFF
 
   pages:
     - id: main_page
       scrollable: false
       bg_opa: TRANSP
 
+      # 3 x 2 Kacheln (je 370 x 122) + Statusleiste unten (760 x 74), Stand 2026-11-17:
+      #   Uhr        | Wetter
+      #   Wohnzimmer | Schlafzimmer
+      #   Kalender   | Strom   (Script update_bottom: laufende Geraete verdraengen erst den Kalender, dann Strom)
+      #   Pille: Lichter | Fenster | Heizung (nur wenn > 0) + WAN runter/rauf, einfarbig
       widgets:
-        - label:
-            id: time_label
-            text: "00:00"
-            align: TOP_LEFT
-            x: 30
-            y: 10
-            text_font: roboto_clock_huge
-            text_color: 0xFFFFFF
-
-        - label:
-            id: date_label
-            text: ""
-            align: TOP_RIGHT
-            x: -30
-            y: 50
-            text_font: roboto_64
-            text_color: 0xDDDDDD
-
         - obj:
+            id: tile_uhr
             x: 20
-            y: 140
+            y: 8
             width: 370
-            height: 160
-            bg_color: 0x000000
-            bg_opa: 60%
-            radius: 15
-            border_width: 1
-            border_color: 0x444444
-            border_opa: 100%
-
-        - image:
-            id: weather_condition
-            src: weather_default
-            x: 22
-            y: 172
-
-        - label:
-            id: temp_aussen
-            text: "--"
-            x: 130
-            y: 180
-            text_font: roboto_70
-            text_color: 0xFFFFFF
+            height: 122
+            styles: tile_style
+            scrollable: false
+            widgets:
+              - label:
+                  text: "\U000F0150"
+                  text_font: mdi_icons
+                  text_color: 0xF5E6DA
+                  align: LEFT_MID
+                  x: 12
+              - label:
+                  id: time_label
+                  text: "00:00"
+                  text_font: roboto_70
+                  text_color: 0xFFFFFF
+                  align: LEFT_MID
+                  x: 110
 
         - obj:
+            id: tile_wetter
             x: 410
-            y: 140
+            y: 8
             width: 370
-            height: 160
-            bg_color: 0x000000
-            bg_opa: 60%
-            radius: 15
-            border_width: 1
-            border_color: 0x444444
-            border_opa: 100%
-
-        - image:
-            src: icon_living_room
-            x: 412
-            y: 172
-
-        - label:
-            id: temp_wohnzimmer
-            text: "--"
-            x: 520
-            y: 180
-            text_font: roboto_70
-            text_color: 0xFFFFFF
+            height: 122
+            styles: tile_style
+            scrollable: false
+            widgets:
+              - label:
+                  id: weather_condition
+                  text: "\U000F0625"
+                  text_font: mdi_icons
+                  text_color: 0xF5E6DA
+                  align: LEFT_MID
+                  x: 12
+              - label:
+                  id: temp_aussen
+                  text: "--"
+                  text_font: roboto_70
+                  text_color: 0xFFFFFF
+                  align: LEFT_MID
+                  x: 110
 
         - obj:
+            id: tile_wohnzimmer
             x: 20
-            y: 310
+            y: 138
             width: 370
-            height: 160
-            bg_color: 0x000000
-            bg_opa: 60%
-            radius: 15
-            border_width: 1
-            border_color: 0x444444
-            border_opa: 100%
-
-        - image:
-            src: icon_washing_machine
-            x: 22
-            y: 342
-
-        - label:
-            id: washer_time
-            text: "Bereit"
-            x: 130
-            y: 350
-            text_font: roboto_70
-            text_color: 0xFFFFFF
+            height: 122
+            styles: tile_style
+            scrollable: false
+            widgets:
+              - label:
+                  text: "\U000F156D"
+                  text_font: mdi_icons
+                  text_color: 0xF5E6DA
+                  align: LEFT_MID
+                  x: 12
+              - label:
+                  id: temp_wohnzimmer
+                  text: "--"
+                  text_font: roboto_70
+                  text_color: 0xFFFFFF
+                  align: LEFT_MID
+                  x: 110
 
         - obj:
+            id: tile_schlafzimmer
             x: 410
-            y: 310
+            y: 138
             width: 370
-            height: 160
-            bg_color: 0x000000
-            bg_opa: 60%
-            radius: 15
-            border_width: 1
-            border_color: 0x444444
-            border_opa: 100%
+            height: 122
+            styles: tile_style
+            scrollable: false
+            widgets:
+              - label:
+                  text: "\U000F0099"
+                  text_font: mdi_icons
+                  text_color: 0xF5E6DA
+                  align: LEFT_MID
+                  x: 12
+              - label:
+                  id: temp_schlafzimmer
+                  text: "--"
+                  text_font: roboto_70
+                  text_color: 0xFFFFFF
+                  align: LEFT_MID
+                  x: 110
 
-        - image:
-            id: timer_icon
-            src: icon_timer
-            x: 412
-            y: 342
-        - label:
-            id: timer_timer_label
-            text: "00:00"
-            x: 520
-            y: 350
-            text_font: roboto_70
-            text_color: 0xFFFFFF
-            
-        # Alternative Anzeige, wenn Timer nicht läuft
-        - image:
-            id: alt_clock_icon
-            src: icon_electric_meter
-            x: 412
-            y: 342
-        - label:
-            id: alt_clock_label
-            text: "0 W"
-            x: 520
-            y: 350
-            text_font: roboto_70
-            text_color: 0xFFFFFF
+        - obj:
+            id: tile_a
+            x: 20
+            y: 268
+            width: 370
+            height: 122
+            styles: tile_style
+            scrollable: false
+            widgets:
+              - label:
+                  id: a_img
+                  text: "\U000F1A30"
+                  text_font: mdi_icons
+                  text_color: 0xF5E6DA
+                  align: LEFT_MID
+                  x: 12
+              - label:
+                  id: a_label
+                  text: ""
+                  text_font: roboto_70
+                  text_color: 0xFFFFFF
+                  align: LEFT_MID
+                  x: 110
+              - bar:
+                  id: a_bar
+                  align: BOTTOM_MID
+                  y: -8
+                  width: 330
+                  height: 8
+                  min_value: 0
+                  max_value: 100
+                  value: 0
+                  styles: bar_style
+                  indicator:
+                    bg_color: 0xF5E6DA
+                    radius: 4
+                  hidden: true
+
+        - obj:
+            id: tile_b
+            x: 410
+            y: 268
+            width: 370
+            height: 122
+            styles: tile_style
+            scrollable: false
+            widgets:
+              - label:
+                  id: b_img
+                  text: "\U000F1904"
+                  text_font: mdi_icons
+                  text_color: 0xF5E6DA
+                  align: LEFT_MID
+                  x: 12
+              - label:
+                  id: b_label
+                  text: ""
+                  text_font: roboto_70
+                  text_color: 0xFFFFFF
+                  align: LEFT_MID
+                  x: 110
+              - bar:
+                  id: b_bar
+                  align: BOTTOM_MID
+                  y: -8
+                  width: 330
+                  height: 8
+                  min_value: 0
+                  max_value: 100
+                  value: 0
+                  styles: bar_style
+                  indicator:
+                    bg_color: 0xF5E6DA
+                    radius: 4
+                  hidden: true
+
+        # Statusleiste als Pille: so breit wie ihr Inhalt, mittig unten, immer sichtbar.
+        # Lichter / Fenster / Heizung nur wenn > 0, dahinter immer WAN Download/Upload (Mbit/s).
+        # Alles einfarbig wie die Kacheln (Icons warmweiss, Zahlen weiss).
+        - obj:
+            id: status_leiste
+            align: BOTTOM_MID
+            y: -8
+            width: SIZE_CONTENT
+            height: 74
+            styles: tile_style
+            radius: 37
+            pad_left: 30
+            pad_right: 30
+            scrollable: false
+            layout:
+              type: flex
+              flex_flow: ROW
+              flex_align_main: CENTER
+              flex_align_cross: CENTER
+              flex_align_track: CENTER
+              pad_column: 40
+            widgets:
+              - obj:
+                  id: gruppe_licht
+                  width: SIZE_CONTENT
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollable: false
+                  hidden: true
+                  layout:
+                    type: flex
+                    flex_flow: ROW
+                    flex_align_cross: CENTER
+                    pad_column: 8
+                  widgets:
+                    - label:
+                        text: "\U000F0336"
+                        text_font: mdi_small
+                        text_color: 0xF5E6DA
+                    - label:
+                        id: haus_licht_label
+                        text: "0"
+                        text_font: roboto_48
+                        text_color: 0xFFFFFF
+              - obj:
+                  id: gruppe_fenster
+                  width: SIZE_CONTENT
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollable: false
+                  hidden: true
+                  layout:
+                    type: flex
+                    flex_flow: ROW
+                    flex_align_cross: CENTER
+                    pad_column: 8
+                  widgets:
+                    - label:
+                        text: "\U000F11DC"
+                        text_font: mdi_small
+                        text_color: 0xF5E6DA
+                    - label:
+                        id: haus_fenster_label
+                        text: "0"
+                        text_font: roboto_48
+                        text_color: 0xFFFFFF
+              - obj:
+                  id: gruppe_heizung
+                  width: SIZE_CONTENT
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollable: false
+                  hidden: true
+                  layout:
+                    type: flex
+                    flex_flow: ROW
+                    flex_align_cross: CENTER
+                    pad_column: 8
+                  widgets:
+                    - label:
+                        text: "\U000F0438"
+                        text_font: mdi_small
+                        text_color: 0xF5E6DA
+                    - label:
+                        id: haus_heizung_label
+                        text: "0"
+                        text_font: roboto_48
+                        text_color: 0xFFFFFF
+              - obj:
+                  id: gruppe_down
+                  width: SIZE_CONTENT
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollable: false
+                  layout:
+                    type: flex
+                    flex_flow: ROW
+                    flex_align_cross: CENTER
+                    pad_column: 8
+                  widgets:
+                    - label:
+                        text: "\U000F072E"
+                        text_font: mdi_small
+                        text_color: 0xF5E6DA
+                    - label:
+                        id: net_down_label
+                        text: "-"
+                        text_font: roboto_48
+                        text_color: 0xFFFFFF
+              - obj:
+                  id: gruppe_up
+                  width: SIZE_CONTENT
+                  height: SIZE_CONTENT
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  scrollable: false
+                  layout:
+                    type: flex
+                    flex_flow: ROW
+                    flex_align_cross: CENTER
+                    pad_column: 8
+                  widgets:
+                    - label:
+                        text: "\U000F0737"
+                        text_font: mdi_small
+                        text_color: 0xF5E6DA
+                    - label:
+                        id: net_up_label
+                        text: "-"
+                        text_font: roboto_48
+                        text_color: 0xFFFFFF

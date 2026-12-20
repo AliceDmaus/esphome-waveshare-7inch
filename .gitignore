@@ -6,5 +6,9 @@ secrets.yaml
 .pio/
 build/
 
+# Python
+.venv/
+__pycache__/
+
 # Systemdateien
 .DS_Store

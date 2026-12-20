@@ -15,143 +15,28 @@ aligned_progmem:
 
 esphome:
   name: main-display
+  includes:
+    - lvgl_hilfe.h   # sichtbar(): Ein-/Ausblenden fuer alte und neue LVGL-Versionen
   friendly_name: Main-Display
 
   on_boot:
     priority: 600
     then:
       - delay: 500ms
-      - script.execute: update_timer_visibility
+      - script.execute: update_bottom
+      - script.execute: update_status
       - light.turn_on:
           id: lcdbacklight
-          brightness: 100%
+          brightness: 45%   # ab 45 % blendet es nicht (Marco, 2026-11-16)
 
 image:
   - platform: file
     file: images/background.jpg
     id: image_background
     type: RGB565
-  - platform: file
-    file: weathericons/0-default.png
-    id: weather_default
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: weathericons/1-clear-night.png
-    id: weather_clear_night
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: weathericons/2-cloudy.png
-    id: weather_cloudy
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: weathericons/3-fog.png
-    id: weather_fog
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: weathericons/4-hail.png
-    id: weather_hail
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: weathericons/5-lightning.png
-    id: weather_lightning
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: weathericons/6-lightning-rainy.png
-    id: weather_lightning_rainy
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: weathericons/7-partlycloudy.png
-    id: weather_partlycloudy
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: weathericons/8-pouring.png
-    id: weather_pouring
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: weathericons/9-rainy.png
-    id: weather_rainy
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: weathericons/10-snowy.png
-    id: weather_snowy
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: weathericons/11-snowy-rainy.png
-    id: weather_snowy_rainy
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: weathericons/12-sunny.png
-    id: weather_sunny
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: weathericons/13-windy.png
-    id: weather_windy
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: weathericons/14-windy-variant.png
-    id: weather_windy_variant
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: weathericons/15-exceptional.png
-    id: weather_exceptional
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: customicons/electric-meter.png
-    id: icon_electric_meter
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: customicons/living-room.png
-    id: icon_living_room
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: customicons/washing-machine.png
-    id: icon_washing_machine
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-  - platform: file
-    file: customicons/timer.png
-    id: icon_timer
-    type: RGB
-    transparency: alpha_channel
-    resize: 96x96
-
+    resize: 800x480   # = Displaygroesse, verhindert die "very big"-Warnung
+  # Icons kommen seit 2026-11-16 einheitlich aus der Icon-Schrift (packages/display.yaml, Font mdi_icons);
+  # die PNGs in customicons/ und weathericons/ werden nicht mehr eingebunden.
 
 # Packages
 packages:
@@ -159,6 +44,8 @@ packages:
   display: !include packages/display.yaml
   ui_main: !include packages/ui_main.yaml
   ui_sensors: !include packages/ui_sensors.yaml
+  status: !include packages/status.yaml        # farbiger Rahmen (Alarm, Probleme, Tuer)
+  messages: !include packages/messages.yaml    # Vollbild-Meldungen per HA-Aktion
   # Conditionally merged in based on the enable_* substitutions above
   debug: ${ debug_package if enable_debug == "true" else {} }
   antiburn: ${ antiburn_package if enable_antiburn == "true" else {} }

@@ -4,7 +4,7 @@ sensor:
   # Außentemperatur ohne Farbwechsel
   - platform: homeassistant
     id: temp_aussen_sensor
-    entity_id: sensor.thermometer_aussen_temperature
+    entity_id: sensor.aussen_thermometer_temperature
     on_value:
       - lvgl.label.update:
           id: temp_aussen
@@ -14,23 +14,47 @@ sensor:
             snprintf(buf, sizeof(buf), "%.1f°C", x);
             return buf;
 
-  # Stromverbrauchssensor für alternative Anzeige
+  # Stromverbrauch (Fuellwert der unteren Reihe); seit 2026-12-09 direkt die Tibber-Wirkleistung
+  # (DZG-Vorzeichenfehler korrigiert der Patch in tibber_local, Template sensor.strom_leistung entfallen)
   - platform: homeassistant
     id: power_consumption_sensor
-    entity_id: sensor.tibber_watt_korrigiert
+    entity_id: sensor.flur_stromzahler_0100100700ff
+    on_value:
+      - script.execute: update_bottom
+
+  # Schlafzimmer-Temperatur (feste Kachel Mitte rechts)
+  - platform: homeassistant
+    id: temp_schlafzimmer_sensor
+    entity_id: sensor.schlafzimmer_thermometer_temperature
+    internal: true
     on_value:
       - lvgl.label.update:
-          id: alt_clock_label
+          id: temp_schlafzimmer
           text: !lambda |-
-            if (std::isnan(x)) return "-- W";
+            if (std::isnan(x)) return "--";
             static char buf[16];
-            snprintf(buf, sizeof(buf), "%.0f W", x);
+            snprintf(buf, sizeof(buf), "%.1f°C", x);
             return buf;
+
+  # 3D-Drucker (Bambu Lab): Fortschritt in %, Restzeit in Minuten
+  - platform: homeassistant
+    id: printer_progress
+    entity_id: sensor.schlafzimmer_3d_drucker_druckfortschritt
+    internal: true
+    on_value:
+      - script.execute: update_bottom
+
+  - platform: homeassistant
+    id: printer_remaining
+    entity_id: sensor.schlafzimmer_3d_drucker_verbleibende_zeit
+    internal: true
+    on_value:
+      - script.execute: update_bottom
 
   # Wohnzimmer-Temperatur
   - platform: homeassistant
     id: temp_wohnzimmer_sensor
-    entity_id: sensor.thermometer_wohnzimmer_temperatur
+    entity_id: sensor.wohnzimmer_thermometer_temperature
     on_value:
       - lvgl.label.update:
           id: temp_wohnzimmer
@@ -40,97 +64,95 @@ sensor:
             snprintf(buf, sizeof(buf), "%.1f°C", x);
             return buf;
 
+  # Fortschritt der Home-Connect-Geraete in %
+  - platform: homeassistant
+    id: washer_progress
+    entity_id: sensor.badezimmer_waschtrockner_programmfortschritt
+    internal: true
+    on_value:
+      - script.execute: update_bottom
+
+  - platform: homeassistant
+    id: dish_progress
+    entity_id: sensor.kuche_spulmaschine_programmfortschritt
+    internal: true
+    on_value:
+      - script.execute: update_bottom
+
+  # WAN-Durchsatz aus der OPNsense-Integration (bereits in Mbit/s)
+  - platform: homeassistant
+    id: wan_down
+    entity_id: sensor.opnsense_interface_wan_inbytes_kilobytes_per_second
+    internal: true
+    on_value:
+      - script.execute: update_bottom
+
+  - platform: homeassistant
+    id: wan_up
+    entity_id: sensor.opnsense_interface_wan_outbytes_kilobytes_per_second
+    internal: true
+    on_value:
+      - script.execute: update_bottom
+
 text_sensor:
   - platform: homeassistant
     id: weather_state
     entity_id: weather.home
     on_value:
       - lambda: |-
-          std::string state = x;
-          if (state == "sunny") lv_img_set_src(id(weather_condition), id(weather_sunny));
-          else if (state == "cloudy") lv_img_set_src(id(weather_condition), id(weather_cloudy));
-          else if (state == "partlycloudy") lv_img_set_src(id(weather_condition), id(weather_partlycloudy));
-          else if (state == "rainy") lv_img_set_src(id(weather_condition), id(weather_rainy));
-          else if (state == "pouring") lv_img_set_src(id(weather_condition), id(weather_pouring));
-          else if (state == "snowy") lv_img_set_src(id(weather_condition), id(weather_snowy));
-          else if (state == "snowy-rainy") lv_img_set_src(id(weather_condition), id(weather_snowy_rainy));
-          else if (state == "fog") lv_img_set_src(id(weather_condition), id(weather_fog));
-          else if (state == "clear-night") lv_img_set_src(id(weather_condition), id(weather_clear_night));
-          else if (state == "hail") lv_img_set_src(id(weather_condition), id(weather_hail));
-          else if (state == "lightning") lv_img_set_src(id(weather_condition), id(weather_lightning));
-          else if (state == "lightning-rainy") lv_img_set_src(id(weather_condition), id(weather_lightning_rainy));
-          else if (state == "windy") lv_img_set_src(id(weather_condition), id(weather_windy));
-          else if (state == "windy-variant") lv_img_set_src(id(weather_condition), id(weather_windy_variant));
-          else if (state == "exceptional") lv_img_set_src(id(weather_condition), id(weather_exceptional));
-          else lv_img_set_src(id(weather_condition), id(weather_default));
+          const char *t = "\U000F0625";
+          if (x == "sunny") t = "\U000F0599";
+          else if (x == "clear-night") t = "\U000F0594";
+          else if (x == "cloudy") t = "\U000F0590";
+          else if (x == "partlycloudy") t = "\U000F0595";
+          else if (x == "fog") t = "\U000F0591";
+          else if (x == "hail") t = "\U000F0592";
+          else if (x == "lightning") t = "\U000F0593";
+          else if (x == "lightning-rainy") t = "\U000F067E";
+          else if (x == "pouring") t = "\U000F0596";
+          else if (x == "rainy") t = "\U000F0597";
+          else if (x == "snowy") t = "\U000F0598";
+          else if (x == "snowy-rainy") t = "\U000F067F";
+          else if (x == "windy") t = "\U000F059D";
+          else if (x == "windy-variant") t = "\U000F059E";
+          else if (x == "exceptional") t = "\U000F05D6";
+          lv_label_set_text(id(weather_condition), t);
 
   - platform: homeassistant
     id: washer_status_sensor
-    entity_id: sensor.waschtrockner_betriebszustand
+    entity_id: sensor.badezimmer_waschtrockner_betriebszustand
     internal: true
-    on_value: &update_display
-      - lvgl.label.update:
-          id: washer_time
-          text: !lambda |-
-            std::string status = id(washer_status_sensor).state; 
-            std::string time_str = id(washer_time_sensor).state;
-            
-            // 1. Einfache Status-Sachen
-            if (status == "inactive" || status == "ready") return "Bereit";
-            if (status == "finished") return "Fertig";
-            if (status == "pause") return "Pause";
-            if (status == "error" || status == "aborting") return "Prüfen!";
-
-            if (status == "run" || status == "delayedstart") {
-              if (!time_str.empty()) {
-                float hours_remaining = atof(time_str.c_str());
-
-                if (hours_remaining > 0 && hours_remaining < 168) {
-                  long remaining_seconds = (long)(hours_remaining * 3600.0f + 0.5f);
-
-                  auto now_local = id(esptime).now();
-                  long now_seconds = now_local.hour * 3600 + now_local.minute * 60 + now_local.second;
-                  long end_seconds = (now_seconds + remaining_seconds) % 86400;
-
-                  int end_h = end_seconds / 3600;
-                  int end_m = (end_seconds % 3600) / 60;
-
-                  char buf[16];
-                  snprintf(buf, sizeof(buf), "%d:%02d", end_h, end_m);
-
-                  if (status == "delayedstart") return std::string("-> ") + buf;
-                  return std::string(buf);
-                } else {
-                  return "Gleich...";
-                }
-              }
-              return "Läuft";
-            }
-
-            return "--";
+    on_value:
+      - script.execute: update_bottom
 
   - platform: homeassistant
     id: washer_time_sensor
-    entity_id: sensor.waschtrockner_geschatzte_verbleibende_programmlaufzeit
-    internal: true
-    on_value: *update_display
-
-  - platform: homeassistant
-    id: timer_timer_state
-    entity_id: timer.waveshare_display
+    entity_id: sensor.badezimmer_waschtrockner_verbleibende_programmlaufzeit
     internal: true
     on_value:
-      - lambda: |-
-          std::string status = x;
-          id(timer_timer_active) = (status == "active");
-          if (status == "idle") id(timer_finishes_at) = 0;
-      - script.execute: update_timer_visibility
+      - script.execute: update_bottom
 
-  # finishes_at statt remaining: remaining wird von HA nur beim Start/Pausieren gesetzt
+  # Spuelmaschine (Siemens, Home Connect) - wie Waschtrockner
   - platform: homeassistant
-    id: timer_timer_finishes_at
-    entity_id: timer.waveshare_display
-    attribute: finishes_at
+    id: dish_status_sensor
+    entity_id: sensor.kuche_spulmaschine_betriebszustand
+    internal: true
+    on_value:
+      - script.execute: update_bottom
+
+  - platform: homeassistant
+    id: dish_time_sensor
+    entity_id: sensor.kuche_spulmaschine_verbleibende_programmlaufzeit
+    internal: true
+    on_value:
+      - script.execute: update_bottom
+
+  # Naechster Timer (HA-Helfer sensor.nachster_timer, 2026-11-22): fruehester laufender Timer
+  # aus allen Google-Home-Lautsprechern (HA-Timer seit 2026-11-22 entfernt).
+  # Zustand = Ablaufzeitpunkt (ISO), sonst unknown/unavailable -> kein Timer.
+  - platform: homeassistant
+    id: naechster_timer
+    entity_id: sensor.nachster_timer
     internal: true
     on_value:
       - lambda: |-
@@ -138,6 +160,7 @@ text_sensor:
           int Y, M, D, h, m, s;
           if (sscanf(x.c_str(), "%d-%d-%dT%d:%d:%d", &Y, &M, &D, &h, &m, &s) != 6) {
             id(timer_finishes_at) = 0;
+            id(timer_timer_active) = false;
             return;
           }
 
@@ -158,3 +181,132 @@ text_sensor:
             }
           }
           id(timer_finishes_at) = epoch;
+          id(timer_timer_active) = true;
+      - script.execute: update_bottom
+
+  - platform: homeassistant
+    id: printer_status
+    entity_id: sensor.schlafzimmer_3d_drucker_druckstatus
+    internal: true
+    on_value:
+      - script.execute: update_bottom
+
+  # Haus-Kachel: heizen die Better-Thermostat-Regler gerade? (hvac_action = heating)
+  - platform: homeassistant
+    id: heizung_buero_aktion
+    entity_id: climate.buro_heizung
+    attribute: hvac_action
+    internal: true
+    on_value:
+      - script.execute: update_bottom
+
+  - platform: homeassistant
+    id: heizung_wohnzimmer_aktion
+    entity_id: climate.wohnzimmer_heizung
+    attribute: hvac_action
+    internal: true
+    on_value:
+      - script.execute: update_bottom
+
+  - platform: homeassistant
+    id: heizung_schlafzimmer_aktion
+    entity_id: climate.schlafzimmer_heizung
+    attribute: hvac_action
+    internal: true
+    on_value:
+      - script.execute: update_bottom
+
+# Haus-Kachel: offene Fenster (wie Gruppe binary_sensor.alle_fenster_balkon)
+binary_sensor:
+  - platform: homeassistant
+    id: fenster_buero
+    entity_id: binary_sensor.buro_fenster_contact
+    internal: true
+    on_state:
+      - script.execute: update_bottom
+  - platform: homeassistant
+    id: fenster_kueche
+    entity_id: binary_sensor.kuche_fenster_contact
+    internal: true
+    on_state:
+      - script.execute: update_bottom
+  - platform: homeassistant
+    id: fenster_schlafzimmer
+    entity_id: binary_sensor.schlafzimmer_fenster_contact
+    internal: true
+    on_state:
+      - script.execute: update_bottom
+  - platform: homeassistant
+    id: fenster_wohnzimmer
+    entity_id: binary_sensor.wohnzimmer_fenster_contact
+    internal: true
+    on_state:
+      - script.execute: update_bottom
+  - platform: homeassistant
+    id: fenster_balkon
+    entity_id: binary_sensor.wohnzimmer_balkontur_contact
+    internal: true
+    on_state:
+      - script.execute: update_bottom
+
+  # Statusleiste: Lichter an (die 10 Lampen der HA-Gruppe light.lampen, ohne Display)
+  - platform: homeassistant
+    id: licht_bad
+    entity_id: light.badezimmer_licht
+    internal: true
+    on_state:
+      - script.execute: update_bottom
+  - platform: homeassistant
+    id: licht_buero
+    entity_id: light.buro_licht
+    internal: true
+    on_state:
+      - script.execute: update_bottom
+  - platform: homeassistant
+    id: licht_flur
+    entity_id: light.flur_licht
+    internal: true
+    on_state:
+      - script.execute: update_bottom
+  - platform: homeassistant
+    id: licht_kueche
+    entity_id: light.kuche_licht
+    internal: true
+    on_state:
+      - script.execute: update_bottom
+  - platform: homeassistant
+    id: licht_kueche_led
+    entity_id: light.kuche_licht_led
+    internal: true
+    on_state:
+      - script.execute: update_bottom
+  - platform: homeassistant
+    id: licht_schlafzimmer
+    entity_id: light.schlafzimmer_licht
+    internal: true
+    on_state:
+      - script.execute: update_bottom
+  - platform: homeassistant
+    id: licht_wohnzimmer
+    entity_id: light.wohnzimmer_licht
+    internal: true
+    on_state:
+      - script.execute: update_bottom
+  - platform: homeassistant
+    id: licht_nachttisch
+    entity_id: light.schlafzimmer_nachttischlampe
+    internal: true
+    on_state:
+      - script.execute: update_bottom
+  - platform: homeassistant
+    id: licht_stehlampe
+    entity_id: light.wohnzimmer_stehlampe
+    internal: true
+    on_state:
+      - script.execute: update_bottom
+  - platform: homeassistant
+    id: licht_wled
+    entity_id: light.wohnzimmer_wled_soundreactive
+    internal: true
+    on_state:
+      - script.execute: update_bottom

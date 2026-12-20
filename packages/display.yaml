@@ -1,16 +1,65 @@
 font:
-  - file: "gfonts://Roboto"
-    id: roboto_64
-    size: 64
-    glyphs: "0123456789.,°- %C"
+  # Kachel-Texte (obere Reihe und zwei Kacheln unten)
   - file: "gfonts://Roboto"
     id: roboto_70
     size: 70
-    glyphs: "0123456789 .:°-!>BCFGLPWZacefghilnrstuäü"
+    glyphs: "0123456789 .,:%°-!>BCDFGLMPSWZabcdefghiklnoprstuvwzäöü"
+  # Vollbild-Meldungen aus Home Assistant (beliebiger Text)
+  - file:
+      type: gfonts
+      family: Roboto
+      weight: 700
+    id: roboto_msg
+    size: 80
+    # feste Zeichenliste statt GF_Latin_Core (das enthaelt Kombinationszeichen, die Roboto nicht hat)
+    glyphs: " !\"%&'()+,-./0123456789:;?@ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzÄÖÜäöüß°€"
+  # Alle Icons: Material Design Icons (ein Set, eine Strichstaerke), Farbe Warmweiss im UI
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_icons
+    size: 88
+    glyphs:
+      - "\U000F0150"  # clock
+      - "\U000F156D"  # sofa
+      - "\U000F11DC"  # window
+      - "\U000F0438"  # radiator
+      - "\U000F140C"  # power
+      - "\U000F0AAC"  # dish
+      - "\U000F072A"  # washer
+      - "\U000F051B"  # timer
+      - "\U000F042B"  # printer
+      - "\U000F0625"  # help
+      - "\U000F1A30"  # calendar-today-outline
+      - "\U000F1904"  # home-lightning-bolt-outline
+      - "\U000F0099"  # bed-outline
+      - "\U000F0599"  # sunny
+      - "\U000F0594"  # clear-night
+      - "\U000F0590"  # cloudy
+      - "\U000F0595"  # partlycloudy
+      - "\U000F0591"  # fog
+      - "\U000F0592"  # hail
+      - "\U000F0593"  # lightning
+      - "\U000F067E"  # lightning-rainy
+      - "\U000F0596"  # pouring
+      - "\U000F0597"  # rainy
+      - "\U000F0598"  # snowy
+      - "\U000F067F"  # snowy-rainy
+      - "\U000F059D"  # windy
+      - "\U000F059E"  # windy-variant
+      - "\U000F05D6"  # exceptional
+  # Statusleiste unten: kleine Schrift + kleine Icons
   - file: "gfonts://Roboto"
-    id: roboto_clock_huge
-    size: 120
-    glyphs: ":0123456789"
+    id: roboto_48
+    size: 48
+    glyphs: "0123456789 .-abcdefhinorz"
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: mdi_small
+    size: 52
+    glyphs:
+      - "\U000F0336"  # lightbulb-outline
+      - "\U000F072E"  # arrow-down-bold
+      - "\U000F0737"  # arrow-up-bold
+      - "\U000F11DC"  # window-open-variant
+      - "\U000F0438"  # radiator
 
 output:
   - platform: ledc
@@ -30,16 +79,8 @@ light:
     default_transition_length: 0.5s
     gamma_correct: 1.8
 
-touchscreen:
-  platform: gt911
-  id: my_touchscreen
-  display: waveshare_display
-  i2c_id: bus_a
-  interrupt_pin: GPIO4
-  reset_pin: {ch422g: ch422g_hub, number: 1, mode: OUTPUT}
-  on_release:
-    then:
-      - if: {condition: lvgl.is_paused, then: [lvgl.resume, lvgl.widget.redraw]}
+# Touch bewusst entfernt (2026-11-16): Display wird nur angeschaut, nicht bedient.
+# Antiburn wird ueber den Schalter in Home Assistant beendet.
 
 display:
   - platform: mipi_rgb
