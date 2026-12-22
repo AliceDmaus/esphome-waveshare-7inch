@@ -1,6 +1,4 @@
 substitutions:
-  device_internal_name: waveshare-7inch
-  device_friendly_name: Waveshare 7inch
   backlight_pin: GPIO16
   # Conditionally included packages, see https://esphome.io/components/packages/
   enable_debug: "false"  # Set to "true" to enable debug logging
@@ -17,6 +15,7 @@ esphome:
   name: main-display
   includes:
     - lvgl_hilfe.h   # sichtbar(): Ein-/Ausblenden fuer alte und neue LVGL-Versionen
+    - restzeit.h     # Fertig-Zeit laufender Geraete
   friendly_name: Main-Display
 
   on_boot:
@@ -25,9 +24,6 @@ esphome:
       - delay: 500ms
       - script.execute: update_bottom
       - script.execute: update_status
-      - light.turn_on:
-          id: lcdbacklight
-          brightness: 45%   # ab 45 % blendet es nicht (Marco, 2026-11-16)
 
 image:
   - platform: file
@@ -35,8 +31,7 @@ image:
     id: image_background
     type: RGB565
     resize: 800x480   # = Displaygroesse, verhindert die "very big"-Warnung
-  # Icons kommen seit 2026-11-16 einheitlich aus der Icon-Schrift (packages/display.yaml, Font mdi_icons);
-  # die PNGs in customicons/ und weathericons/ werden nicht mehr eingebunden.
+  # Icons kommen seit 2026-11-16 einheitlich aus der Icon-Schrift (packages/display.yaml, Font mdi_icons)
 
 # Packages
 packages:
@@ -44,7 +39,7 @@ packages:
   display: !include packages/display.yaml
   ui_main: !include packages/ui_main.yaml
   ui_sensors: !include packages/ui_sensors.yaml
-  status: !include packages/status.yaml        # farbiger Rahmen (Alarm, Probleme, Tuer)
+  status: !include packages/status.yaml        # farbiger Rahmen (Alarm, Probleme, Tuer, keine Daten)
   messages: !include packages/messages.yaml    # Vollbild-Meldungen per HA-Aktion
   # Conditionally merged in based on the enable_* substitutions above
   debug: ${ debug_package if enable_debug == "true" else {} }

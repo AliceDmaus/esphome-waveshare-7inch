@@ -3,6 +3,8 @@
 #   rot    = Alarmo ausgeloest oder Eingangsverzoegerung (triggered / pending)
 #   orange = Ueberwachung meldet Probleme (sensor.uberwachung > 0)
 #   gelb   = Wohnungstuer offen oder Nuki nicht verriegelt
+#   grau   = seit 2 Minuten keine Daten: Home Assistant weg oder Alarm, Schloss, Tuer, Fenster,
+#            Ueberwachung nicht verfuegbar (kurze Aussetzer, z. B. HA-Neustart, bleiben unsichtbar)
 
 script:
   - id: update_status
@@ -10,14 +12,30 @@ script:
       - lambda: |-
           const std::string alarm = id(status_alarmo).state;
           const std::string lock = id(status_lock).state;
-          const bool door_open = id(status_door).has_state() && id(status_door).state;
+          const bool door_open = id(status_door).state == "on";
           const float probleme = id(status_probleme).state;
-          const bool lock_known = !lock.empty() && lock != "unknown" && lock != "unavailable";
+          auto fehlt = [](const std::string &s) { return s.empty() || s == "unknown" || s == "unavailable"; };
+          const bool lock_known = !fehlt(lock);
+
+          // true = nur Clients, die HA-Zustaende liefern (ein Log-Mitschnitt zaehlt nicht)
+          const bool ha_weg = !api::global_api_server->is_connected(true);
+          bool luecke = fehlt(alarm) || !lock_known || fehlt(id(status_door).state) || std::isnan(probleme);
+          for (auto *f : {id(fenster_buero), id(fenster_kueche), id(fenster_schlafzimmer),
+                          id(fenster_wohnzimmer), id(fenster_balkon)})
+            luecke = luecke || fehlt(f->state);
+          const uint32_t ms = millis();
+          static uint32_t ha_ok = 0, daten_ok = 0;  // letzter guter Zeitpunkt
+          if (!ha_weg) ha_ok = ms;
+          if (!ha_weg && !luecke) daten_ok = ms;
+          const bool ha_lange_weg = ms - ha_ok > 120000;
+          const bool daten_fehlen = ms - daten_ok > 120000;
 
           uint32_t color = 0;  // 0 = kein Rahmen
           if (alarm == "triggered" || alarm == "pending") color = 0xE53935;
+          else if (ha_lange_weg) color = 0x9E9E9E;  // alles Weitere waere veraltet
           else if (!std::isnan(probleme) && probleme > 0) color = 0xFB8C00;
           else if (door_open || (lock_known && lock != "locked")) color = 0xFFD600;
+          else if (daten_fehlen) color = 0x9E9E9E;
 
           static uint32_t last = 1;  // erzwingt ersten Durchlauf
           if (color == last) return;
@@ -44,18 +62,17 @@ text_sensor:
     on_value:
       - script.execute: update_status
 
+  - platform: homeassistant
+    id: status_door   # text_sensor, damit "unavailable" erkannt wird
+    entity_id: binary_sensor.flur_wohnungstur_contact
+    internal: true
+    on_value:
+      - script.execute: update_status
+
 sensor:
   - platform: homeassistant
     id: status_probleme
     entity_id: sensor.uberwachung
     internal: true
     on_value:
-      - script.execute: update_status
-
-binary_sensor:
-  - platform: homeassistant
-    id: status_door
-    entity_id: binary_sensor.flur_wohnungstur_contact
-    internal: true
-    on_state:
       - script.execute: update_status

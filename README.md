@@ -7,9 +7,9 @@ A tile-based smart home dashboard for the Waveshare 7-inch ESP32-S3 display, bui
 ## Features
 
 - **3x2 tiles:** clock, weather with outdoor temperature, living room, bedroom, date and power consumption.
-- **Running appliances:** timer, washer-dryer, dishwasher and 3D printer replace the date tile (and, with a second one, the power tile) while they run, with finish time or countdown. Appliances and printer also show a progress bar.
+- **Running appliances:** timer, washer-dryer, dishwasher and 3D printer replace the date tile (and, with a second one, the power tile) while they run, with finish time or countdown. Appliances and printer also show a progress bar. Devices that need attention always come first.
 - **Status pill:** number of lights on, open windows and active radiators (only shown when above 0), plus WAN download/upload in Mbit/s.
-- **Status frame:** red = alarm, orange = monitoring reports problems, yellow = front door open or unlocked.
+- **Status frame:** red = alarm, orange = monitoring reports problems, yellow = front door open or unlocked, grey = no data for 2 minutes (Home Assistant offline or a monitored sensor unavailable).
 - **Full-screen messages** from Home Assistant via the `show_message` and `hide_message` actions, see `packages/messages.yaml`.
 - **Optional packages:** toggle debug logging and anti-burn with `enable_debug` / `enable_antiburn` in `waveshare-7inch.yaml`.
 

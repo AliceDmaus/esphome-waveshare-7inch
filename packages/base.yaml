@@ -40,11 +40,6 @@ wifi:
 
 captive_portal:
 
-web_server:
-  port: 80
-  version: 2
-  ota: false
-
 i2c:
   - id: bus_a
     sda: GPIO8
@@ -93,7 +88,7 @@ script:
             return time_str;
 
   # Untere Reihe (zwei Kacheln): links Kalender, rechts Strom; Timer > Waschtrockner > Spuelmaschine > 3D-Drucker
-  # verdraengen erst den Kalender, beim zweiten Geraet auch den Strom.
+  # verdraengen erst den Kalender, beim zweiten Geraet auch den Strom. Stoerungen haben Vorrang.
   # Ausserdem die feste Haus-Kachel (Fenster offen / Heizungen heizen) aktualisieren.
   - id: update_bottom
     then:
@@ -105,6 +100,7 @@ script:
             if (st == "Im Betrieb") return "run";
             if (st == "Verzögerter Start") return "delayedstart";
             if (st == "Pause") return "pause";
+            if (st == "Aktion erforderlich") return "actionrequired";
             if (st == "Beendet") return "finished";
             if (st == "Fehler") return "error";
             if (st == "Wird abgebrochen") return "aborting";
@@ -116,30 +112,38 @@ script:
           // Home-Connect-Geraete (Waschtrockner, Spuelmaschine): sichtbar, solange sie laufen; "fertig" verschwindet sofort
           auto hc_on = [](const std::string &st) {
             return st == "run" || st == "delayedstart" || st == "pause" ||
-                   st == "error" || st == "aborting";
+                   st == "actionrequired" || st == "error" || st == "aborting";
           };
           const bool washer_on = hc_on(ws);
           const bool dish_on = hc_on(ds);
           // 3D-Drucker: fertig ("finish") verschwindet sofort, die Meldung kommt per Telegram
           const bool printer_on = ps == "prepare" || ps == "running" || ps == "pause" || ps == "failed";
+          // braucht Hilfe: kommt vor allem anderen, damit es bei mehr als zwei Geraeten nicht verdeckt wird
+          auto hc_hilfe = [](const std::string &st) { return st == "error" || st == "actionrequired"; };
           int items[2];
           int n = 0;
-          if (id(timer_timer_active)) items[n++] = K_TIMER;
-          if (washer_on && n < 2) items[n++] = K_WASHER;
-          if (dish_on && n < 2) items[n++] = K_DISH;
-          if (printer_on && n < 2) items[n++] = K_PRINTER;
+          auto dazu = [&](bool zeigen, int k) { if (zeigen && n < 2) items[n++] = k; };
+          dazu(hc_hilfe(ws), K_WASHER);
+          dazu(hc_hilfe(ds), K_DISH);
+          dazu(ps == "failed", K_PRINTER);
+          dazu(id(timer_timer_active), K_TIMER);
+          dazu(washer_on && !hc_hilfe(ws), K_WASHER);
+          dazu(dish_on && !hc_hilfe(ds), K_DISH);
+          dazu(printer_on && ps != "failed", K_PRINTER);
           // feste Plaetze: links Kalender, rechts Strom; laufende Geraete verdraengen erst den Kalender
           if (n == 0) { items[0] = K_DATUM; items[1] = K_POWER; }
           else if (n == 1) { items[1] = K_POWER; }
 
           auto now = id(esptime).now();
-          // Uhrzeit "H:MM", zu der etwas fertig ist (jetzt + secs)
-          auto end_time = [&](long secs) -> std::string {
+          // Uhrzeit "H:MM", zu der etwas fertig ist (Meldezeitpunkt + Restzeit, siehe restzeit.h)
+          auto end_time = [&](Restzeit &r, int64_t secs) -> std::string {
             if (!now.is_valid()) return "--:--";
-            long now_s = now.hour * 3600L + now.minute * 60L + now.second;
-            long end_s = (now_s + secs) % 86400L;
+            const int64_t jetzt = id(esptime).timestamp_now();
+            const int64_t ende = endzeit(r, secs, jetzt);
+            if (ende <= jetzt) return "Gleich...";
+            const ESPTime e = ESPTime::from_epoch_local((time_t) ende);
             char b[8];
-            snprintf(b, sizeof(b), "%d:%02d", (int) (end_s / 3600), (int) ((end_s % 3600) / 60));
+            snprintf(b, sizeof(b), "%d:%02d", (int) e.hour % 24, (int) e.minute % 60);
             return std::string(b);
           };
 
@@ -157,13 +161,14 @@ script:
             if (k == K_WASHER || k == K_DISH) {
               const std::string st = k == K_WASHER ? ws : ds;
               if (st == "pause") return "Pause";
-              if (st == "error" || st == "aborting") return "Prüfen!";
+              if (hc_hilfe(st) || st == "aborting") return "Prüfen!";
               const std::string t = k == K_WASHER ? id(washer_time_sensor).state : id(dish_time_sensor).state;
-              if (t.empty()) return "Läuft";
+              const auto rest = parse_number<float>(t);
+              if (!rest.has_value()) return "Läuft";  // leer, unknown, unavailable
               // Restlaufzeit in Sekunden (HomeConnect-Bridge; frueher Stunden)
-              float sec = atof(t.c_str());
+              const float sec = *rest;
               if (sec <= 0 || sec >= 7 * 86400) return "Gleich...";
-              std::string e = end_time((long) (sec + 0.5f));
+              std::string e = end_time(k == K_WASHER ? rest_washer : rest_dish, (int64_t) (sec + 0.5f));
               return st == "delayedstart" ? std::string("-> ") + e : e;
             }
             if (k == K_PRINTER) {
@@ -172,7 +177,7 @@ script:
               if (ps == "prepare") return "Start";
               float rem = id(printer_remaining).state;
               if (std::isnan(rem) || rem <= 0) return "Läuft";
-              return end_time((long) (rem * 60.0f));
+              return end_time(rest_printer, (int64_t) (rem * 60.0f));
             }
             if (k == K_DATUM) {
               if (!now.is_valid()) return "";
@@ -226,11 +231,11 @@ script:
           for (auto *l : {id(licht_bad), id(licht_buero), id(licht_flur), id(licht_kueche), id(licht_kueche_led),
                           id(licht_schlafzimmer), id(licht_wohnzimmer), id(licht_nachttisch), id(licht_stehlampe),
                           id(licht_wled)})
-            if (l->has_state() && l->state) licht++;
+            if (l->state == "on") licht++;
           int fenster = 0;
           for (auto *f : {id(fenster_buero), id(fenster_kueche), id(fenster_schlafzimmer),
                           id(fenster_wohnzimmer), id(fenster_balkon)})
-            if (f->has_state() && f->state) fenster++;
+            if (f->state == "on") fenster++;
           int heizt = 0;
           for (auto *h : {id(heizung_buero_aktion), id(heizung_wohnzimmer_aktion), id(heizung_schlafzimmer_aktion)})
             if (h->state == "heating") heizt++;
@@ -257,6 +262,10 @@ script:
           netz(id(net_up_label), id(wan_up).state);
 
 interval:
+  # Status-Rahmen auch ohne neue Meldung pruefen (Verbindung zu Home Assistant weg?)
+  - interval: 10s
+    then:
+      - script.execute: update_status
   # Timer-Countdown sekundengenau
   - interval: 1s
     then:

@@ -76,6 +76,8 @@ light:
     name: "Display Helligkeit"
     icon: mdi:brightness-6
     restore_mode: ALWAYS_ON
+    initial_state:
+      brightness: 45%   # ab 45 % blendet es nicht (Marco, 2026-11-16); gilt sofort beim Start
     default_transition_length: 0.5s
     gamma_correct: 1.8
 

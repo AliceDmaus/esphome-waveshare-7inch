@@ -49,6 +49,7 @@ sensor:
     entity_id: sensor.schlafzimmer_3d_drucker_verbleibende_zeit
     internal: true
     on_value:
+      - lambda: 'rest_printer.gemeldet = millis();'
       - script.execute: update_bottom
 
   # Wohnzimmer-Temperatur
@@ -123,6 +124,7 @@ text_sensor:
     entity_id: sensor.badezimmer_waschtrockner_betriebszustand
     internal: true
     on_value:
+      - lambda: 'rest_washer.gemeldet = millis();'
       - script.execute: update_bottom
 
   - platform: homeassistant
@@ -130,6 +132,7 @@ text_sensor:
     entity_id: sensor.badezimmer_waschtrockner_verbleibende_programmlaufzeit
     internal: true
     on_value:
+      - lambda: 'rest_washer.gemeldet = millis();'
       - script.execute: update_bottom
 
   # Spuelmaschine (Siemens, Home Connect) - wie Waschtrockner
@@ -138,6 +141,7 @@ text_sensor:
     entity_id: sensor.kuche_spulmaschine_betriebszustand
     internal: true
     on_value:
+      - lambda: 'rest_dish.gemeldet = millis();'
       - script.execute: update_bottom
 
   - platform: homeassistant
@@ -145,6 +149,7 @@ text_sensor:
     entity_id: sensor.kuche_spulmaschine_verbleibende_programmlaufzeit
     internal: true
     on_value:
+      - lambda: 'rest_dish.gemeldet = millis();'
       - script.execute: update_bottom
 
   # Naechster Timer (HA-Helfer sensor.nachster_timer, 2026-11-22): fruehester laufender Timer
@@ -189,6 +194,7 @@ text_sensor:
     entity_id: sensor.schlafzimmer_3d_drucker_druckstatus
     internal: true
     on_value:
+      - lambda: 'rest_printer.gemeldet = millis();'
       - script.execute: update_bottom
 
   # Haus-Kachel: heizen die Better-Thermostat-Regler gerade? (hvac_action = heating)
@@ -216,37 +222,37 @@ text_sensor:
     on_value:
       - script.execute: update_bottom
 
-# Haus-Kachel: offene Fenster (wie Gruppe binary_sensor.alle_fenster_balkon)
-binary_sensor:
+  # Haus-Kachel: offene Fenster. Bewusst text_sensor: binary_sensor behaelt bei "unavailable" den
+  # letzten Zustand, ein ausgefallener Sensor bliebe also fuer immer "offen".
   - platform: homeassistant
     id: fenster_buero
     entity_id: binary_sensor.buro_fenster_contact
     internal: true
-    on_state:
+    on_value:
       - script.execute: update_bottom
   - platform: homeassistant
     id: fenster_kueche
     entity_id: binary_sensor.kuche_fenster_contact
     internal: true
-    on_state:
+    on_value:
       - script.execute: update_bottom
   - platform: homeassistant
     id: fenster_schlafzimmer
     entity_id: binary_sensor.schlafzimmer_fenster_contact
     internal: true
-    on_state:
+    on_value:
       - script.execute: update_bottom
   - platform: homeassistant
     id: fenster_wohnzimmer
     entity_id: binary_sensor.wohnzimmer_fenster_contact
     internal: true
-    on_state:
+    on_value:
       - script.execute: update_bottom
   - platform: homeassistant
     id: fenster_balkon
     entity_id: binary_sensor.wohnzimmer_balkontur_contact
     internal: true
-    on_state:
+    on_value:
       - script.execute: update_bottom
 
   # Statusleiste: Lichter an (die 10 Lampen der HA-Gruppe light.lampen, ohne Display)
@@ -254,59 +260,59 @@ binary_sensor:
     id: licht_bad
     entity_id: light.badezimmer_licht
     internal: true
-    on_state:
+    on_value:
       - script.execute: update_bottom
   - platform: homeassistant
     id: licht_buero
     entity_id: light.buro_licht
     internal: true
-    on_state:
+    on_value:
       - script.execute: update_bottom
   - platform: homeassistant
     id: licht_flur
     entity_id: light.flur_licht
     internal: true
-    on_state:
+    on_value:
       - script.execute: update_bottom
   - platform: homeassistant
     id: licht_kueche
     entity_id: light.kuche_licht
     internal: true
-    on_state:
+    on_value:
       - script.execute: update_bottom
   - platform: homeassistant
     id: licht_kueche_led
     entity_id: light.kuche_licht_led
     internal: true
-    on_state:
+    on_value:
       - script.execute: update_bottom
   - platform: homeassistant
     id: licht_schlafzimmer
     entity_id: light.schlafzimmer_licht
     internal: true
-    on_state:
+    on_value:
       - script.execute: update_bottom
   - platform: homeassistant
     id: licht_wohnzimmer
     entity_id: light.wohnzimmer_licht
     internal: true
-    on_state:
+    on_value:
       - script.execute: update_bottom
   - platform: homeassistant
     id: licht_nachttisch
     entity_id: light.schlafzimmer_nachttischlampe
     internal: true
-    on_state:
+    on_value:
       - script.execute: update_bottom
   - platform: homeassistant
     id: licht_stehlampe
     entity_id: light.wohnzimmer_stehlampe
     internal: true
-    on_state:
+    on_value:
       - script.execute: update_bottom
   - platform: homeassistant
     id: licht_wled
     entity_id: light.wohnzimmer_wled_soundreactive
     internal: true
-    on_state:
+    on_value:
       - script.execute: update_bottom
